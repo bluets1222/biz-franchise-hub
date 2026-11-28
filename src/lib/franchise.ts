@@ -70,6 +70,117 @@ export function formatExactKRW(amount: number): string {
   return `${Math.round(amount).toLocaleString("ko-KR")}원`;
 }
 
+/** 업종별 매출 대비 비용 구조 (비율, 0~1) */
+interface CostStructure {
+  /** 재료·상품 매입 원가 (본사 배분분 포함) */
+  cogs: number;
+  /** 인건비 (점주 본인 노동 제외 기준 일반 수준) */
+  labor: number;
+  /** 임대료 */
+  rent: number;
+  /** 로열티·배달/카드 수수료·공과금·감가상각 등 기타 */
+  other: number;
+}
+
+const COST_BY_SUBCATEGORY: Record<string, CostStructure> = {
+  커피: { cogs: 0.35, labor: 0.2, rent: 0.11, other: 0.16 },
+  "음료 (커피 외)": { cogs: 0.34, labor: 0.19, rent: 0.11, other: 0.16 },
+  "아이스크림/빙수": { cogs: 0.38, labor: 0.17, rent: 0.11, other: 0.15 },
+  제과제빵: { cogs: 0.4, labor: 0.2, rent: 0.1, other: 0.14 },
+  치킨: { cogs: 0.42, labor: 0.14, rent: 0.08, other: 0.22 },
+  편의점: { cogs: 0.78, labor: 0.07, rent: 0.03, other: 0.03 },
+  한식: { cogs: 0.38, labor: 0.22, rent: 0.1, other: 0.15 },
+  분식: { cogs: 0.38, labor: 0.18, rent: 0.1, other: 0.16 },
+  피자: { cogs: 0.36, labor: 0.14, rent: 0.08, other: 0.24 },
+  패스트푸드: { cogs: 0.36, labor: 0.22, rent: 0.1, other: 0.18 },
+  일식: { cogs: 0.4, labor: 0.22, rent: 0.1, other: 0.14 },
+  중식: { cogs: 0.38, labor: 0.22, rent: 0.09, other: 0.15 },
+  서양식: { cogs: 0.38, labor: 0.23, rent: 0.1, other: 0.15 },
+  주점: { cogs: 0.36, labor: 0.21, rent: 0.11, other: 0.16 },
+  "기타 외식": { cogs: 0.38, labor: 0.22, rent: 0.1, other: 0.15 },
+  "기타 외국식": { cogs: 0.38, labor: 0.22, rent: 0.1, other: 0.15 },
+  세탁: { cogs: 0.08, labor: 0.04, rent: 0.15, other: 0.38 },
+  "교육 (교과)": { cogs: 0.1, labor: 0.4, rent: 0.12, other: 0.18 },
+  "교육 (외국어)": { cogs: 0.1, labor: 0.4, rent: 0.12, other: 0.18 },
+  "기타 교육": { cogs: 0.1, labor: 0.4, rent: 0.12, other: 0.18 },
+  이미용: { cogs: 0.15, labor: 0.4, rent: 0.12, other: 0.15 },
+  안경: { cogs: 0.45, labor: 0.18, rent: 0.08, other: 0.14 },
+  약국: { cogs: 0.72, labor: 0.1, rent: 0.04, other: 0.06 },
+  "자동차 관련": { cogs: 0.45, labor: 0.2, rent: 0.08, other: 0.12 },
+  "PC방": { cogs: 0.15, labor: 0.1, rent: 0.25, other: 0.3 },
+  기타도소매: { cogs: 0.68, labor: 0.1, rent: 0.06, other: 0.08 },
+  "부동산 중개": { cogs: 0.05, labor: 0.4, rent: 0.15, other: 0.15 },
+};
+
+const COST_BY_CATEGORY: Record<FranchiseCategory, CostStructure> = {
+  "커피/음료": { cogs: 0.35, labor: 0.2, rent: 0.11, other: 0.16 },
+  치킨: { cogs: 0.42, labor: 0.14, rent: 0.08, other: 0.22 },
+  편의점: { cogs: 0.78, labor: 0.07, rent: 0.03, other: 0.03 },
+  한식: { cogs: 0.38, labor: 0.22, rent: 0.1, other: 0.15 },
+  무인매장: { cogs: 0.2, labor: 0.05, rent: 0.15, other: 0.35 },
+  "분식/패스트푸드": { cogs: 0.37, labor: 0.19, rent: 0.1, other: 0.17 },
+  "외식/주점": { cogs: 0.38, labor: 0.22, rent: 0.1, other: 0.15 },
+  "서비스/도소매": { cogs: 0.35, labor: 0.25, rent: 0.1, other: 0.15 },
+};
+
+export interface NetMarginEstimate {
+  /** 월 평균 매출 (원) */
+  monthlyRevenue: number;
+  cogsRate: number;
+  laborRate: number;
+  rentRate: number;
+  otherRate: number;
+  /** 추정 순마진율 (%) */
+  netRate: number;
+  /** 추정 월 순이익 (원) */
+  monthlyNet: number;
+  /** 추정 연 순이익 (원) */
+  annualNet: number;
+  /** 권장 평수 기준 창업비용 (원) */
+  startupCost: number;
+  /** 투자금 회수 기간 (개월), 순이익이 없으면 null */
+  paybackMonths: number | null;
+}
+
+/**
+ * 업종별 표준 비용 구조로 추정한 순마진·순이익.
+ * 공정거래위원회 통계에는 순이익이 없으므로 평균 매출에 업종 비용 비율을 적용한 추정치입니다.
+ * 매출이 공시되지 않은 브랜드는 null을 반환합니다.
+ */
+export function estimateNetMargin(
+  franchise: Franchise,
+): NetMarginEstimate | null {
+  if (!franchise.avgAnnualRevenue || franchise.avgAnnualRevenue <= 0) {
+    return null;
+  }
+
+  const cost =
+    COST_BY_SUBCATEGORY[franchise.subCategory ?? ""] ??
+    COST_BY_CATEGORY[franchise.category];
+
+  const costSum = cost.cogs + cost.labor + cost.rent + cost.other;
+  const netRateRatio = 1 - costSum;
+  const annualNet = Math.round(franchise.avgAnnualRevenue * netRateRatio);
+  const monthlyNet = Math.round(annualNet / 12);
+  const startupCost = calculateStartupCost(
+    franchise,
+    franchise.recommendedPyeong,
+  );
+
+  return {
+    monthlyRevenue: Math.round(franchise.avgAnnualRevenue / 12),
+    cogsRate: cost.cogs,
+    laborRate: cost.labor,
+    rentRate: cost.rent,
+    otherRate: cost.other,
+    netRate: Number((netRateRatio * 100).toFixed(1)),
+    monthlyNet,
+    annualNet,
+    startupCost,
+    paybackMonths: monthlyNet > 0 ? Math.round(startupCost / monthlyNet) : null,
+  };
+}
+
 /** 업종 평균 벤치마크 지표 계산 (매출 평균은 매출 공시 브랜드 기준) */
 export function getCategoryBenchmark(
   category: FranchiseCategory,

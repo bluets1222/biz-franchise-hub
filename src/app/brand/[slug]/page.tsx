@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import StartupCostSimulator from "@/components/StartupCostSimulator";
 import {
   calculateStartupCost,
+  estimateNetMargin,
   formatKRW,
   formatRevenueKRW,
   generateBrandAnalysisParagraphs,
@@ -90,6 +91,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
   const faqItems = generateBrandFaqs(franchise, benchmark);
 
   const cost15 = calculateStartupCost(franchise, 15);
+  const margin = estimateNetMargin(franchise);
   const hasRevenue = franchise.avgAnnualRevenue > 0;
   const monthlyAvgRevenue = hasRevenue
     ? Math.round(franchise.avgAnnualRevenue / 12)
@@ -308,6 +310,133 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
 
       {/* 인터랙티브 창업비용 시뮬레이터 */}
       <StartupCostSimulator franchise={franchise} />
+
+      {/* 추정 손익 구조 (순마진) */}
+      <section
+        aria-labelledby="margin-heading"
+        className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 shadow-xs"
+      >
+        <div className="border-b border-slate-100 pb-4">
+          <h2
+            id="margin-heading"
+            className="text-xl font-extrabold text-slate-900"
+          >
+            {franchise.name} 추정 순마진·월 순이익
+          </h2>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500">
+            공정거래위원회 통계에는 순이익이 없어, 공시된 평균 매출에{" "}
+            {franchise.subCategory || franchise.category} 업종 표준 비용
+            비율을 적용해 계산한 추정치입니다. 실제 순이익은 입지, 점주 직접
+            근무 여부, 임대 조건에 따라 크게 달라집니다.
+          </p>
+        </div>
+
+        {margin ? (
+          <>
+            <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                <dt className="text-xs font-medium text-emerald-700">
+                  추정 순마진율
+                </dt>
+                <dd className="mt-1.5 text-xl font-extrabold text-emerald-900">
+                  {margin.netRate}%
+                </dd>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <dt className="text-xs font-medium text-slate-500">
+                  추정 월 순이익
+                </dt>
+                <dd className="mt-1.5 text-xl font-extrabold text-slate-900">
+                  {formatKRW(margin.monthlyNet)}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <dt className="text-xs font-medium text-slate-500">
+                  추정 연 순이익
+                </dt>
+                <dd className="mt-1.5 text-xl font-extrabold text-slate-900">
+                  {formatKRW(margin.annualNet)}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <dt className="text-xs font-medium text-slate-500">
+                  투자금 회수 기간
+                </dt>
+                <dd className="mt-1.5 text-xl font-extrabold text-slate-900">
+                  {margin.paybackMonths !== null
+                    ? `약 ${margin.paybackMonths}개월`
+                    : "산정 불가"}
+                </dd>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  권장 {franchise.recommendedPyeong}평 창업비용{" "}
+                  {formatKRW(margin.startupCost)} 기준
+                </div>
+              </div>
+            </dl>
+
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
+                    <th className="py-3 px-4">월 손익 항목</th>
+                    <th className="py-3 px-4 text-right">매출 대비 비율</th>
+                    <th className="py-3 px-4 text-right">월 금액</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="py-3 px-4 font-semibold text-slate-900">
+                      월 평균 매출 (공정위 공식 통계)
+                    </td>
+                    <td className="py-3 px-4 text-right text-slate-600">100%</td>
+                    <td className="py-3 px-4 text-right font-bold text-blue-700">
+                      {formatKRW(margin.monthlyRevenue)}
+                    </td>
+                  </tr>
+                  {[
+                    { label: "재료·상품 원가", rate: margin.cogsRate },
+                    { label: "인건비", rate: margin.laborRate },
+                    { label: "임대료", rate: margin.rentRate },
+                    {
+                      label: "로열티·수수료·공과금·기타",
+                      rate: margin.otherRate,
+                    },
+                  ].map((row) => (
+                    <tr key={row.label}>
+                      <td className="py-3 px-4 text-slate-700">
+                        - {row.label} (추정)
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-600">
+                        {Math.round(row.rate * 100)}%
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-700">
+                        {formatKRW(Math.round(margin.monthlyRevenue * row.rate))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-900 bg-slate-900 text-white">
+                    <td className="py-3.5 px-4 font-bold">추정 월 순이익</td>
+                    <td className="py-3.5 px-4 text-right font-bold">
+                      {margin.netRate}%
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-extrabold text-amber-300">
+                      {formatKRW(margin.monthlyNet)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className="mt-5 text-sm text-slate-600">
+            {franchise.baseYear}년 공정거래위원회 통계에 평균 매출이 공시되지
+            않아 순마진을 추정할 수 없습니다. 가맹본부에 예상매출액 산정서를
+            요청해 직접 확인해 주세요.
+          </p>
+        )}
+      </section>
 
       {/* 동종 업종 평균 대비 비교표 */}
       <section
