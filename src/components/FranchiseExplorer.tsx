@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   FRANCHISE_CATEGORIES,
   Franchise,
@@ -13,16 +14,57 @@ import {
   formatRevenueKRW,
 } from "@/lib/franchise";
 
-type SortKey = "stores" | "revenue" | "cost" | "closure";
+type SortKey = "stores" | "sales" | "cost" | "closure";
 
 const PAGE_STEP = 24;
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "stores", label: "가맹점 수 많은 순" },
-  { key: "revenue", label: "평균 매출 높은 순" },
+  { key: "sales", label: "평균 매출 높은 순" },
   { key: "cost", label: "초기 창업비용 낮은 순" },
   { key: "closure", label: "폐업률 낮은 순" },
 ];
+
+/** 외부 공유용 영문 URL 슬러그 <-> 한글 업종 매핑 */
+const CATEGORY_TO_PARAM: Record<FranchiseCategory, string> = {
+  "커피/음료": "coffee",
+  치킨: "chicken",
+  편의점: "convenience",
+  한식: "korean",
+  무인매장: "unmanned",
+  "분식/패스트푸드": "snack",
+  "외식/주점": "dining",
+  "서비스/도소매": "service",
+};
+
+const PARAM_TO_CATEGORY: Record<string, FranchiseCategory> = Object.fromEntries(
+  Object.entries(CATEGORY_TO_PARAM).map(([ko, en]) => [en, ko as FranchiseCategory]),
+);
+
+function parseCategoryParam(raw: string | null): "전체" | FranchiseCategory {
+  if (!raw || raw === "all") return "전체";
+  const lower = raw.trim().toLowerCase();
+  if (PARAM_TO_CATEGORY[lower]) return PARAM_TO_CATEGORY[lower];
+  if ((FRANCHISE_CATEGORIES as readonly string[]).includes(raw)) {
+    return raw as FranchiseCategory;
+  }
+  return "전체";
+}
+
+function parseSortParam(raw: string | null): SortKey {
+  if (!raw) return "stores";
+  const lower = raw.trim().toLowerCase();
+  if (lower === "revenue") return "sales";
+  if (
+    lower === "stores" ||
+    lower === "sales" ||
+    lower === "cost" ||
+    lower === "closure"
+  ) {
+    return lower;
+  }
+  return "stores";
+}
 
 const CATEGORY_BADGE_STYLES: Record<FranchiseCategory, string> = {
   "커피/음료": "bg-amber-50 text-amber-800 border-amber-200",
@@ -42,12 +84,70 @@ interface FranchiseExplorerProps {
 export default function FranchiseExplorer({
   franchises,
 }: FranchiseExplorerProps) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
   const [selectedCategory, setSelectedCategory] = useState<
     "전체" | FranchiseCategory
-  >("전체");
-  const [sortKey, setSortKey] = useState<SortKey>("stores");
+  >(() => parseCategoryParam(searchParams.get("category")));
+  const [sortKey, setSortKey] = useState<SortKey>(() =>
+    parseSortParam(searchParams.get("sort")),
+  );
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_STEP);
+  const [copied, setCopied] = useState(false);
+
+  // 브라우저 뒤로가기/앞으로가기 또는 외부 딥링크 진입 시 URL 파라미터 동기화
+  useEffect(() => {
+    setSelectedCategory(parseCategoryParam(searchParams.get("category")));
+    setSortKey(parseSortParam(searchParams.get("sort")));
+    setSearchQuery(searchParams.get("q") || "");
+  }, [searchParams]);
+
+  const syncUrlParams = useCallback(
+    (
+      nextCategory: "전체" | FranchiseCategory,
+      nextSort: SortKey,
+      nextQuery: string,
+    ) => {
+      const params = new URLSearchParams();
+      if (nextCategory !== "전체") {
+        params.set("category", CATEGORY_TO_PARAM[nextCategory]);
+      }
+      if (nextSort !== "stores") {
+        params.set("sort", nextSort);
+      }
+      const trimmedQ = nextQuery.trim();
+      if (trimmedQ) {
+        params.set("q", trimmedQ);
+      }
+
+      const qs = params.toString();
+      const targetUrl = qs ? `${pathname}?${qs}` : pathname;
+      router.replace(targetUrl, { scroll: false });
+    },
+    [pathname, router],
+  );
+
+  const handleCopyShareLink = async () => {
+    try {
+      const shareUrl = window.location.href;
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // 클립보드 권한 미지원 환경 폴백
+      const input = document.createElement("input");
+      input.value = window.location.href;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    }
+  };
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { 전체: franchises.length };
@@ -77,7 +177,7 @@ export default function FranchiseExplorer({
       switch (sortKey) {
         case "stores":
           return b.storeCount - a.storeCount;
-        case "revenue":
+        case "sales":
           return b.avgAnnualRevenue - a.avgAnnualRevenue;
         case "cost":
           return calculateStartupCost(a, 15) - calculateStartupCost(b, 15);
@@ -104,16 +204,19 @@ export default function FranchiseExplorer({
   const handleCategoryChange = (cat: "전체" | FranchiseCategory) => {
     setSelectedCategory(cat);
     setVisibleCount(PAGE_STEP);
+    syncUrlParams(cat, sortKey, searchQuery);
   };
 
   const handleSortChange = (key: SortKey) => {
     setSortKey(key);
     setVisibleCount(PAGE_STEP);
+    syncUrlParams(selectedCategory, key, searchQuery);
   };
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
     setVisibleCount(PAGE_STEP);
+    syncUrlParams(selectedCategory, sortKey, value);
   };
 
   return (
@@ -173,40 +276,50 @@ export default function FranchiseExplorer({
             </div>
           </div>
 
-          {/* 업종별 빠른 필터 탭 */}
-          <div
-            role="tablist"
-            aria-label="업종별 빠른 필터"
-            className="mt-5 flex flex-wrap gap-2"
-          >
-            {(["전체", ...FRANCHISE_CATEGORIES] as const).map((category) => {
-              const isActive = selectedCategory === category;
-              const count = categoryCounts[category] || 0;
+          {/* 업종별 빠른 필터 탭 + 현재 조건 링크 복사 */}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="업종별 빠른 필터"
+              className="flex flex-wrap gap-2"
+            >
+              {(["전체", ...FRANCHISE_CATEGORIES] as const).map((category) => {
+                const isActive = selectedCategory === category;
+                const count = categoryCounts[category] || 0;
 
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => handleCategoryChange(category)}
-                  className={`rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-md ring-1 ring-blue-400"
-                      : "bg-white/10 text-slate-200 hover:bg-white/20"
-                  }`}
-                >
-                  {category}{" "}
-                  <span
-                    className={`ml-1 text-[11px] ${
-                      isActive ? "text-blue-100" : "text-slate-400"
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleCategoryChange(category)}
+                    className={`rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                      isActive
+                        ? "bg-blue-600 text-white shadow-md ring-1 ring-blue-400"
+                        : "bg-white/10 text-slate-200 hover:bg-white/20"
                     }`}
                   >
-                    {count.toLocaleString("ko-KR")}
-                  </span>
-                </button>
-              );
-            })}
+                    {category}{" "}
+                    <span
+                      className={`ml-1 text-[11px] ${
+                        isActive ? "text-blue-100" : "text-slate-400"
+                      }`}
+                    >
+                      {count.toLocaleString("ko-KR")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3.5 py-2 text-xs font-bold text-emerald-100 transition-colors hover:bg-emerald-500/30 cursor-pointer shrink-0"
+            >
+              {copied ? "✓ 링크 복사 완료!" : "🔗 현재 조건 링크 복사"}
+            </button>
           </div>
         </div>
       </section>
@@ -273,7 +386,9 @@ export default function FranchiseExplorer({
               onClick={() => {
                 setSearchQuery("");
                 setSelectedCategory("전체");
+                setSortKey("stores");
                 setVisibleCount(PAGE_STEP);
+                syncUrlParams("전체", "stores", "");
               }}
               className="mt-5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 cursor-pointer"
             >

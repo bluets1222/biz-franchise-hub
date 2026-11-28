@@ -9,8 +9,8 @@ const FAMILY_SITES = [
   },
   {
     name: "정밀 이미지 변환기",
-    host: "exact-img.beesvia.com",
-    href: "https://exact-img.beesvia.com",
+    host: "beesvia.com",
+    href: "https://beesvia.com",
     desc: "매장 홍보·배달앱 규격 이미지 최적화",
   },
   {

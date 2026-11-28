@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import FranchiseExplorer from "@/components/FranchiseExplorer";
 import { getAllFranchises } from "@/lib/franchise";
 
@@ -6,7 +7,9 @@ export default function HomePage() {
 
   return (
     <div>
-      <FranchiseExplorer franchises={franchises} />
+      <Suspense fallback={<div className="min-h-[420px] bg-slate-900" />}>
+        <FranchiseExplorer franchises={franchises} />
+      </Suspense>
 
       {/* 하단 SEO 안내 영역: 공정거래위원회 정보공개서 읽는 법 및 창업비용 산정 기준 해설 (600자 이상) */}
       <section

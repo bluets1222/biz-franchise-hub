@@ -42,12 +42,14 @@ export async function generateMetadata({
 
   const cost15 = calculateStartupCost(franchise, 15);
   const revenueText = formatRevenueKRW(franchise.avgAnnualRevenue);
-  const title = `${franchise.name} 창업비용·평균매출·폐업률 (${franchise.baseYear}년 공정위 통계)`;
-  const description = `${franchise.name}(${franchise.companyName}) 15평 예상 초기 창업비용 ${formatKRW(cost15)}, 가맹점 연평균 매출 ${revenueText}, 폐업률 ${franchise.closureRate}%. 공정거래위원회 가맹점 현황 공식 통계 및 업종 표준 창업비용 기준 시뮬레이터를 확인하세요.`;
+  const fullTitle = `${franchise.name} 창업비용·평균매출·폐업률 총정리 (2026년 정보공개서) | Beesvia Biz`;
+  const description = `공정거래위원회 공식 데이터 기준 ${franchise.name}의 15평 예상 창업비용(${formatKRW(cost15)}), 가맹점 연평균 매출액(${revenueText}), 폐업률 및 평수별 개설비용을 한눈에 확인하세요.`;
   const canonicalUrl = `https://biz.beesvia.com/brand/${franchise.slug}`;
 
   return {
-    title,
+    title: {
+      absolute: fullTitle,
+    },
     description,
     keywords: [
       `${franchise.name} 창업비용`,
@@ -64,7 +66,7 @@ export async function generateMetadata({
       type: "article",
       locale: "ko_KR",
       url: canonicalUrl,
-      title,
+      title: fullTitle,
       description,
       siteName: "비즈비아 프랜차이즈 창업 허브",
     },
