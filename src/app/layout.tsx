@@ -34,6 +34,11 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  verification: {
+    other: {
+      "naver-site-verification": "307dbba3f0097ae31164754d67f5ac1ca6e9347d",
+    },
+  },
   alternates: {
     canonical: "https://biz.beesvia.com",
   },
