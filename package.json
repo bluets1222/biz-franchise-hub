@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "fetch:franchise": "node scripts/fetch-franchise.mjs"
+    "fetch:franchise": "node scripts/fetch-franchise.mjs",
+    "auto-index": "node scripts/auto-indexing.mjs"
   },
   "dependencies": {
     "next": "^15.3.0",

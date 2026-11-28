@@ -1,0 +1,48 @@
+name: Auto Indexing (IndexNow & Google)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "public/**"
+      - "src/app/**"
+      - "src/data/**"
+  workflow_run:
+    workflows:
+      - "공정거래위원회 프랜차이즈 데이터 월간 자동 동기화"
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      google_limit:
+        description: "Google Indexing API 일일 최대 전송 건수 (1~200)"
+        required: false
+        default: "80"
+
+jobs:
+  submit-indexing:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 리포지토리 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 환경 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Vercel 프로덕션 배포 전파 대기
+        run: |
+          echo "Vercel 프로덕션 배포 전파를 위해 75초 대기합니다..."
+          sleep 75
+
+      - name: IndexNow 및 Google Indexing API 색인 요청 실행
+        env:
+          NEXT_PUBLIC_SITE_URL: https://biz.beesvia.com
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          LIMIT="${{ github.event.inputs.google_limit || '80' }}"
+          node scripts/auto-indexing.mjs --google-limit="$LIMIT"
