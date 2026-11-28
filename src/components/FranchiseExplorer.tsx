@@ -579,7 +579,7 @@ export default function FranchiseExplorer({
             <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
-                  <th className="py-3 px-4">브랜드</th>
+                  <th className="sticky left-0 z-10 bg-slate-50 py-3 px-4">브랜드</th>
                   <th className="py-3 px-3 text-right">가맹점 수</th>
                   <th className="py-3 px-3 text-right">15평 창업비용</th>
                   <th className="py-3 px-3 text-right">평균 연매출</th>
@@ -593,7 +593,7 @@ export default function FranchiseExplorer({
                   const est = estimates.get(franchise.slug);
                   return (
                     <tr key={franchise.slug} className="hover:bg-blue-50/40">
-                      <td className="py-3 px-4">
+                      <td className="sticky left-0 bg-white py-3 px-4 shadow-[1px_0_0_0_#f1f5f9]">
                         <Link
                           href={`/brand/${franchise.slug}`}
                           className="font-bold text-slate-900 hover:text-blue-700"

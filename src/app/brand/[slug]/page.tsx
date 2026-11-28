@@ -458,7 +458,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
         </div>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full min-w-[480px] sm:min-w-0 border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
                 <th className="py-3 px-4">비교 항목</th>

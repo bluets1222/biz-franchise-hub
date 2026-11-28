@@ -131,7 +131,7 @@ export default function StartupCostSimulator({
                 key={option}
                 type="button"
                 onClick={() => setPyeong(option)}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   isSelected
                     ? "bg-blue-700 text-white shadow-xs"
                     : "bg-white text-slate-700 border border-slate-200 hover:border-blue-300 hover:text-blue-700"
@@ -181,7 +181,10 @@ export default function StartupCostSimulator({
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-slate-900 bg-slate-900 text-white">
-              <td className="py-4 px-4 font-bold" colSpan={2}>
+              <td className="py-4 px-4 font-bold sm:hidden">
+                총 예상 초기 창업비용 ({pyeong}평 기준, 점포 보증금·권리금 제외)
+              </td>
+              <td className="py-4 px-4 font-bold hidden sm:table-cell" colSpan={2}>
                 총 예상 초기 창업비용 ({pyeong}평 기준, 점포 보증금·권리금 제외)
               </td>
               <td className="py-4 px-4 text-right whitespace-nowrap">
