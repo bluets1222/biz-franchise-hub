@@ -1,0 +1,18 @@
+# 의존성 및 빌드 산출물
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+/.next/
+/out/
+/build
+
+# 환경 변수 파일
+.env
+.env*.local
+
+# 로그 및 OS 파일
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

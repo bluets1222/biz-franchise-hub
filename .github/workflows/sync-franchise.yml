@@ -1,0 +1,60 @@
+name: 공정거래위원회 프랜차이즈 데이터 월간 자동 동기화
+
+on:
+  schedule:
+    # 매월 1일 새벽 3시(KST, UTC+9) = 전월 말일 18:00(UTC)
+    # 월별 말일(28~31일) 차이를 정확히 처리하기 위해 28~31일 18:00 UTC에 실행 후 KST 1일 여부 검증
+    - cron: "0 18 28-31 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-franchise-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: KST 매월 1일 여부 확인 (정기 스케줄 실행 시)
+        id: check_date
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            KST_DAY=$(TZ="Asia/Seoul" date +%d)
+            echo "현재 KST 일자: $KST_DAY"
+            if [ "$KST_DAY" != "01" ]; then
+              echo "매월 1일(KST)이 아니므로 동기화를 건너뜁니다."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+
+      - name: 리포지토리 체크아웃
+        if: steps.check_date.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Node.js 환경 설정
+        if: steps.check_date.outputs.should_run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 공정거래위원회 Open API 데이터 수집 실행
+        if: steps.check_date.outputs.should_run == 'true'
+        env:
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+        run: node scripts/fetch-franchise.mjs
+
+      - name: 데이터 변경 감지 및 자동 커밋·푸시
+        if: steps.check_date.outputs.should_run == 'true'
+        run: |
+          if git diff --quiet src/data/franchises.json; then
+            echo "변경된 프랜차이즈 데이터가 없어 커밋을 건너뜁니다."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/franchises.json
+          TODAY_KST=$(TZ="Asia/Seoul" date +%Y-%m-%d)
+          git commit -m "chore(data): 공정거래위원회 프랜차이즈 공식 데이터 자동 갱신 (${TODAY_KST})"
+          git push
